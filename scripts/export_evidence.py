@@ -14,7 +14,12 @@ def records(model):
         for item in slide.get("claims", []): entries.append({"eid": item.get("eid"), "kind": item.get("kind", "qualitative"), "page_text": claim_text(item), "linked_assets": item.get("asset_refs", []), "evidence": item.get("evidence")})
         for asset in slide.get("assets", []): entries.append({"eid": asset["id"], "kind": asset.get("kind"), "extraction": {"sha256": asset.get("sha256"), "source_material_sha256": asset.get("source_material_sha256"), "requested_page": asset.get("page"), "crop_normalised": asset.get("crop_normalised")}, "evidence": asset.get("evidence")})
         for row in (slide.get("table") or {}).get("rows", []): entries.append({"eid": row.get("eid"), "kind": "editable_table_row", "cells": row.get("cells"), "evidence": row.get("evidence")})
-        pages.append({"page": index, "slide_id": slide.get("id"), "role": slide.get("role"), "title": slide.get("title"), "primary_claim": slide.get("claim"), "evidence": entries, "footer": footer_text(slide), "speaker_notes": slide.get("notes"), "attribution": slide.get("attribution", "current study; verify before presenting")})
+        pages.append({"page": index, "slide_id": slide.get("id"), "role": slide.get("role"),
+                      "title": slide.get("title"), "primary_claim": slide.get("claim"),
+                      "time_seconds": slide.get("time_seconds"), "why_this_page": slide.get("why_this_page"),
+                      "qa": slide.get("qa", []), "evidence": entries, "footer": footer_text(slide),
+                      "speaker_notes": slide.get("notes"),
+                      "attribution": slide.get("attribution", "current study; verify before presenting")})
     return pages
 
 
@@ -22,7 +27,12 @@ def write_auxiliary(model, outdir):
     outdir = Path(outdir); outdir.mkdir(parents=True, exist_ok=True)
     pages = records(model)
     save_json(outdir / "presentation_model.json", model)
-    save_json(outdir / "evidence-map.json", {"scope": "page-level source map; not an official benchmark whiteboard", "presentation_title": model.get("title"), "audience": model.get("audience"), "pages": pages})
+    save_json(outdir / "evidence-map.json", {"scope": "page-level source map; not an official benchmark whiteboard",
+                                               "presentation_title": model.get("title"), "audience": model.get("audience"),
+                                               "goal": model.get("goal"), "audience_profile": model.get("audience_profile"),
+                                               "time_limit_seconds": model.get("time_limit_seconds"),
+                                               "narrative": model.get("narrative"), "qa_prep": model.get("qa_prep"),
+                                               "pages": pages})
     lines = ["# Page-level evidence map", "", "Only actual supplied material was used. Text and figure labels must be checked against the citations below; no blank-paper response is inferred.", ""]
     for page in pages:
         lines += [f"## {page['page']}. {page['title']}", "", f"**{page['primary_claim']}**", "", f"Source footer: {page['footer']}", ""]
@@ -38,6 +48,10 @@ def write_auxiliary(model, outdir):
     notes = ["# Speaker notes", "", "These are cues, transitions and supporting sources, not duplicate slide paragraphs.", ""]
     for page in pages:
         notes += [f"## {page['page']}. {page['title']}", ""]
+        if page.get("time_seconds") is not None:
+            notes += [f"- Time: ~{page['time_seconds']}s (planning estimate, not a rehearsal)", f"- Why this page: {page.get('why_this_page', '')}"]
+        for item in page.get("qa") or []:
+            notes += [f"- Anticipated Q: {item.get('question', '')}", f"  A: {item.get('answer', '')}"]
         for key in ("transition", "emphasis", "backup", "limits"):
             value = (page.get("speaker_notes") or {}).get(key)
             if value: notes += [f"- {key}: {value}"]

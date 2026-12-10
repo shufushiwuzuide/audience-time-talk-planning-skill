@@ -107,12 +107,20 @@ def edit(prs, operation):
         return {"shape": shape.name, "after_text": text}
     if action == "set_notes":
         from deck_lib import add_notes
-        notes = operation.get("notes"); entries = operation.get("sources")
-        if not isinstance(notes, dict) or not isinstance(entries, list) or not entries: raise ValueError("notes object plus per-slide source entries required")
+        slide_spec = copy.deepcopy(operation.get("slide") or {})
+        notes = operation.get("notes", slide_spec.get("notes")); entries = operation.get("sources")
+        if not isinstance(notes, dict): raise ValueError("notes object with nonrepeating speaker guidance is required")
         if not any(isinstance(notes.get(k), str) and notes[k].strip() for k in ("transition", "emphasis", "backup", "limits")): raise ValueError("empty or page-repeating notes are not a substantive speaker guide")
+        if entries is None and slide_spec:
+            # Reuse the complete page specification so time and Q&A survive an edit.
+            stub = slide_spec
+            stub["notes"] = notes
+            count = add_notes(slide, stub)
+            return {"notes_characters": len(slide.notes_slide.notes_text_frame.text), "evidence_items": count, "time_and_qa_preserved": True}
+        if not isinstance(entries, list) or not entries: raise ValueError("notes object plus per-slide source entries, or a complete slide specification, required")
         current_notes = slide.notes_slide.notes_text_frame.text
         if "Timing (planning configuration, not a rehearsal):" in current_notes or "Hypothetical Q&A [" in current_notes:
-            raise ValueError("this deck has structured timing/QA notes; replace the relevant plan field and rerun plan_presentation.py, then rebuild and verify. A raw set_notes would discard timing or linked source-bound answers")
+            raise ValueError("this deck has structured timing/QA notes; provide the complete slide specification so those fields are not discarded")
         page_text = "\n".join(s.text for s in slide.shapes if getattr(s, "has_text_frame", False))
         for key in ("transition", "emphasis", "backup", "limits"):
             if notes.get(key) and notes[key].strip() in page_text: raise ValueError("speaker notes must not duplicate a page title/bullet: " + key)

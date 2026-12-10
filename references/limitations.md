@@ -40,8 +40,12 @@
 
 ## 已知边界
 
-- 本机（开发环境）未安装可用 Office/LibreOffice 后端，本地回归只能报告
-  `office_render: unavailable_not_tested`；真实 PDF/PNG 验收由平台运行时后端完成。
+- 单次内部目标为 300 秒内交付真实产物与完整契约，不是保证语法或科学内容均达到 completed 的时限。
+  55 秒解析／65 秒 Office 硬超时可能使慢后端只能获得 partial；此时不得宣称已导出材料或 PDF。
+- 本机已安装 Microsoft PowerPoint 16，但当前脚本只发现 LibreOffice 类型的 `soffice`，且实际尝试
+  PowerPoint COM 自动化时返回 `0x80080005 (CO_E_SERVER_EXEC_FAILURE)`。因此本地 smoke 报告
+  `office_render: unavailable_not_tested` 仅指本工具没有完成真实导出验证，不表示机器没有 Office。
+  不把几何预览或 SVG 当成 PowerPoint 的实际 PDF/PNG 验收。
 - 听众建模与证据强度基于规则而非语义理解；中文讲速按约 220 字/分钟估算，需按实际语速复核。
 - 合成示例 `examples/synthetic-*` 仅用于接口与回归，不是官方案例答案、白板或对照结果。
 - 官方三案例、三重复的实际表现与质量/效率增益以平台评分为准，不能以文字自述替代。

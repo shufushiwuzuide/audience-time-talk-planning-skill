@@ -31,11 +31,10 @@ import sys
 
 DEFAULT_CONTRACT = [
     "editable_source",
-    "exported_artifacts",
-    "rendered_preview",
-    "entity_relation_table",
-    "verification_report",
-    "sources",
+    "export_artifact",
+    "content_map",
+    "compliance_checks",
+    "exceptions",
 ]
 
 # These are filled by the scaffold itself (not left null), even when they

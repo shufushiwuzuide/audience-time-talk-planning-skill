@@ -1,114 +1,110 @@
 ---
-name: audience-time-talk-planning
-description: Turn a fixed paper or research material into a ready-to-deliver academic talk: extract the research question/method/results/limitations into a narrative main line, plan the talk goal, audience profile, time budget, page-level claims with figure references, speaker notes and anticipated Q&A, then generate an editable template-based PPTX (or edit a provided starting deck) with every page claim mapped to a source quote/locator and a real PDF/PNG export check. Use when asked to organize or adapt an academic presentation for a specific audience and duration, build speaker notes and Q&A prep, or convert paper material into slides. Requires source reading and native Office outputs; does not do paper deep-reading, full academic writing, or scientific figure creation.
+name: weekly-skill
+description: Organize a paper into an academic talk for a fixed audience, duration and slide limit. Use for page-level planning, sourced claims, speaker notes and Q&A, generating a template-based PPTX or revising a provided starting deck, and exporting real PDF/PNG previews. Not for paper writing or creating scientific figures from scratch.
 ---
 
 # 按听众与时长组织学术汇报
 
-本 Skill 负责把**已有论文/研究材料 → 针对指定听众与时长、可直接上台的可编辑演示**，聚焦
-报告目标、听众定位、叙事顺序、逐页重点信息与问答准备，并把每页主张回溯到源材料位置。它
-不负责论文精读、学术写作成稿或科研绘图素材生产；图表作为源材料等比引用，不代表重绘。
+把实际论文／研究材料组织成能直接汇报的可编辑 PPT。每页只有一个主张、真实来源、
+非复述讲稿和计划时长；报告目标、听众、叙事取舍及机制／数据／对照／局限问答必须可复核。
+不从摘要编造正文，不把图示意图当实验数据，不覆盖原母版或原 PPT。
 
-最邻近的非触发请求：只做模板换肤/版式迁移、只做科研绘图、只写论文正文、或没有源材料的
-通用营销幻灯片——这些不应把本 Skill 的听众/时长组织流程当作替代。
+## 0. 首先交付契约，再分析材料
 
-运行位置：`/input/case.json` 与 task.md 是实际输入；工作目录 `/app/work`；最终源文件、预览和
-结构化结果在 `/app/output`。平台把本 Skill 安装到 `/skills/weekly-skill`。单案例预算
-64 requests / 900 s / 16384 tokens。尽早写保底 `result.json`，不把预制正式案例内容放进资源。
+平台把本 Skill 安装到 `/skills/weekly-skill`；输入在 `/input`，工作目录 `/app/work`，
+最终产物在 `/app/output`。单案例平台预算写为 64 requests、900 秒、每次响应 16384 tokens；**本流程的自我保护截止线是 300 秒**，不把平台上限当成可用完的时间。
+
+**第一次工具调用就是下面三条，之前不要通读 PDF、盘点环境、编写新脚本或研究排版。**
 
 ```bash
 export SKILL=/skills/weekly-skill
 export PYTHONUTF8=1
+START_TIME=$(date +%s)
 mkdir -p /app/work /app/output
-find /input -maxdepth 3 -type f -print
-cat environment/resources.yaml
 python "$SKILL/scripts/init_result.py" --case /input/case.json --work /app/work --output /app/output
 ```
 
-`init_result.py` 镜像 case 原始 `output_contract`；只认可实际 `case_id/caseId/id/caseID`
-（含 `case` 对象内字段），缺失则 `case_id:null` 并写理由。
+`result.json` 的第一版必须立即存在。脚本镜像实际 `case.json` 的 `output_contract`；缺失契约
+时使用五个必需字段：`editable_source`、`export_artifact`、`content_map`、
+`compliance_checks`、`exceptions`，并保留 `case_id` 和 `status`。不确定字段为 null 并附原因，
+不得猜一个契约名称或拖延到 finish 才写文件。
 
-## 0. LLM 决策 vs 脚本确定性（不要混）
-
-本 Skill 的分工是评分与可复核的关键：
-
-| 工作 | 谁做 | 产出 |
-|-|-|-|
-| 哪些页存在、顺序与角色；每页一句主张；支撑证据与强度；讲稿说什么；听众会问什么 | **Agent/人** | 写入 `deck-model.json`（DeckSpec） |
-| 版式解析、占位符填充、字数/行数估算、确定性写 `.pptx`、导出 PDF/PNG、gates、`result.json` | **脚本** | `scripts/*.py`，不手改 |
-
-因此**永远不手改** `presentation.pptx`、`speaker-notes.md` 或预览件：改 `deck-model.json`
-（或用 `edit_deck.py` 的 ops 并记入 change_records）后重建。同一 model + 同一模板产生字节一致
-的 `.pptx`（zip 归一化，无时间戳泄漏）。
-
-预算纪律：一次 ingest、一次 authored model、**最多两轮修复**、一次 build、一次 check、一次 result。
-`materials.json` 是缓存，不重复读已读材料；尽早保存 `status:partial`，不追求完美稿。两轮修复后：
-正确性 error 仍未清 → 在 result.json 记 failure 并列出未解决项；只有规划 warning 未清 → 记 uncertainty
-并**继续生成**，不要第三次回头改模型。宁可交付带 warning 的完整稿，也不要循环到超时只交出空 result。
-
-## 1. 读取真实任务、材料与三类约束
-
-先读 case、task.md 和全部原始文件。必须区分并锁定：
-
-- **源论文/研究材料**：内容事实唯一来源；
-- **听众与时长**：固定 audience、`time_limit`、`max_slides`（组会讲清方法与进度、答辩讲清
-  创新点与边界、评审讲清结论与证据强度）；
-- **起始演示与目标模板**：起始 deck 不是空白模板、不能删；目标模板提供母版/layout/主题。
-
-多个 PPTX/图片同时存在时，按任务说明与文件实际内容辨别角色，不从文件名猜。任务指定的
-听众/时长/页数/模板/起始 deck 是硬约束，写进 deck model。
+每阶段结束各记录一次耗时：
 
 ```bash
-python "$SKILL/scripts/parse_sources.py" --input /input --out /app/work/sources/inventory.json
-python "$SKILL/scripts/inspect_template.py" "$TARGET_TEMPLATE" --out /app/work/template-inventory.json
+echo "elapsed_seconds=$(( $(date +%s) - START_TIME ))"
 ```
 
-依赖 `python-pptx==1.0.2`（含 Pillow）。平台未预装且允许时
-`python -m pip install python-pptx==1.0.2`。缺失依赖、加密 PDF、字体缺失、模板无可编辑正文
-布局、公式为图片、页数超限，均明确记录，不得生成无依据的完成结论。
+时限是硬约束，不是建议：
 
-## 2. 先做汇报规划：目标、听众、叙事、时长、问答
+| 阶段 | 最迟完成（从开始计） | 超时后的动作 |
+|---|---:|---|
+| 初始化契约 | 5 秒 | 不再分析；保留 scaffold |
+| 材料解析、模板/起始稿盘点 | 60 秒 | 使用已提取的真实内容，将未读部分列为 exception |
+| 一次性 authoring + 至多一轮事实修复 | 150 秒 | 保存当前模型，禁止扩页、加校验或继续润色 |
+| 生成与独立回读 | 210 秒 | 保留已有 PPT；不进入第三轮修复 |
+| 真实 Office 导出 | 275 秒 | 外层命令最多再等 65 秒；后端失败即记录，不重试 |
+| 证据导出、契约映射与检查 | 300 秒前 | 必须执行 `finalize_result.py` 和 `check_result.py` |
 
-这是本 Skill 的组织层，规则见 [references/narrative-rules.md](references/narrative-rules.md)。
-生成 deck model 前必须先定五件事：
+不要为了“再改好一点”突破这些时点。一轮修复仍失败就如实交付 partial，不能耗尽预算而无 JSON。
 
-- **goal**：把「这次汇报要达成什么」写成可检查目标（让评委认可方法新颖性 / 让合作者理解进度
-  风险 / 让审稿人判断证据强度），据此定页数与结论强度。
-- **audience_profile**：`prior_knowledge`/`concerns`/`objections`，决定背景铺垫比例、术语解释
-  范围、证据展示深度；判断不了写「未知」并按组会口径保守处理。
-- **narrative**：`arc`（问题—方法—结果—结论的讲述路径）+ `emphasis`（要听众记住的一两点）+
-  `cuts`（明确不上台的取舍及理由），不按论文目录逐节搬运。
-- **time_limit_seconds**：总讲时；每页 `time_seconds` 与之匹配（总和不超过 120%、不低于 60%）。
-- **qa_prep**：至少覆盖 `mechanism`/`data`/`control`/`limitation` 四类追问，每条带问题、口径
-  一致的要点、可引用页面 id。
+## 1. 读取实际输入，区分新建和修改
 
-这五件事越全，评分越高（对应报告目标/听众/叙事/重点/问答五个考察点）；但它们由 check_deck 记为
-warning，缺项不阻塞流程。无法确定时写「未知」或保守口径，而不是停下来等完美信息。
+先读 `/input/case.json`、`task.md`，再盘点真实文件及其角色：原始材料、目标模板、
+以及需要修改的**起始 PPT**（已有页不是空白模板，不得删除）。听众、时长、页数上限、
+固定模板、输出契约均以任务原文为准。
 
-## 3. 重组主线，逐页写一个主张 + 证据 + 讲稿
+```bash
+timeout 55s python "$SKILL/scripts/parse_sources.py" --input /input --out /app/work/materials.json --max-pages 16
+python "$SKILL/scripts/inspect_template.py" "$ACTUAL_TEMPLATE_OR_START_DECK" \
+  --out /app/work/template-inventory.json
+python -c "import pptx; print(pptx.__version__)"
+```
 
-按叙事 arc 组织页面（不照论文机械切块）：每页一个 `claim`（一句可讲结论）+ 至多 4 条
-`claims`（支撑点，每条带唯一 eid）+ 1–2 张图（`asset_refs` 显式链接）+ `notes`（transition/
-emphasis/backup/limits）+ `time_seconds` + `why_this_page` + 该页 `qa`。至少含 title、problem、
-method、results、conclusion；limits 独立页或写入 notes.limits。数字只进定量 claim 且逐字
-出现在该条 source quote。每页主证据写 `claim_evidence.strength` 四档：strong（统计量+n+CI/
-显著性）、moderate（有数值无统计）、weak（仅定性）、undeclared（无支撑，主结论页不得出现）；
-结论措辞与强度匹配。来源定位精确到页/节/panel/表行/列/数据列，并核对图的尺度、对照、分母、
-单位、有效数字。
+依赖 `python-pptx==1.0.2` 和 Pillow；允许安装且缺失时才安装。真实 Office/字体工具以
+`environment/resources.yaml` 和实际可执行程序为准。`--max-pages 16` 的材料覆盖必须如实记录；
+包含关键证据的页超出解析范围时再定点读取，不声称已通读所有未读页。加密、无文本、缺图、
+模板占位符不足、解析超时分别记录，按已有真实材料继续，不凭文件名补内容。
 
-生成 `/app/work/deck-model.json` 后校验：
+## 2. 一次性生成页级模型
+
+按 [references/narrative-rules.md](references/narrative-rules.md) 写
+`/app/work/deck-model.json`。不要先写自由散文版大纲再抄第二遍。顶层字段：
+
+- `title`、`audience`、`goal`、`paper_citation`、`paper_citation_evidence`；
+- `audience_profile:{prior_knowledge,concerns,objections}`；
+- `time_limit_seconds` 与 `constraints.max_slides`；
+- `narrative:{arc,emphasis,cuts}`：说明讲什么、听众记住什么、明确舍弃什么；
+- `qa_prep`：至少含 `mechanism/data/control/limitation` 各一条，字段为
+  `category/question/answer_points/page_refs`；
+- `template_path`，有起始稿时用 `base_deck_path`；`slides[]`。
+
+每页字段：`id`、`role`、`title`、`claim`、`evidence_id`、`claim_evidence`、
+`time_seconds`、`why_this_page`、`claims[]`、`notes`、`qa`。
+至少含 `title/problem/method/results/conclusion`，并有限制页或在 notes 内写 `limits`。
+
+- 一页一个主张；至多 4 条 supporting claims、2 个真实图。
+- `claim_evidence:{quote,locator,source,strength}`。quote 是材料原句，不是自己的摘要。
+- `strength=strong/moderate/weak/undeclared`；强结论要有对应统计与样本证据，无支撑不得夸大。
+- 数字使用定量 claim：`eid/kind:"quantitative"/label/value/display/unit/evidence`，
+  `display` 与 `unit` 必须逐字存在于 quote。其他数字成表格时逐格可回溯。
+- 定性要点写 `eid/kind/text/evidence`；图号引用不是数值证据。
+- 每页讲稿写 `notes:{transition,emphasis,backup,limits}`（limits 可省略），不能复述标题或要点。
+- 页级 `qa:[{question,answer}]` 与本页结论同口径；跨页总问答放 `qa_prep`。
+- `time_seconds` 依据实际讲述量分配；总和不得超过时限 120%，低于 60% 要记录原因。
+- asset 用 `source_pdf + page + crop_normalised` 或任务实际提供的 PNG/JPEG，附 source hash。
+  示意图标 `kind:"schematic"`，不能充作实测结果。模板图按原文件等比保留，不重造科学数据。
+
+运行一次检查：
 
 ```bash
 python "$SKILL/scripts/check_deck.py" /app/work/deck-model.json --out /app/work/model-check.json
 ```
 
-`time_budget_exceeded`、`numeric_not_verbatim`、`dangling_asset_reference`、`notes_repeat_slide`、
-`primary_evidence_id_missing`、`evidence_*_missing` 等**正确性 error 必须先修**（它们指向张冠李戴、
-篡改数值或重复备注）。`goal/narrative/qa_prep/time_seconds/why_this_page/strength` 等规划项是
-**warning：能补就补，补不全也不阻塞**——在 result.json 的 uncertainty 里如实记录缺了哪项，然后
-继续走完流程，绝不在这些 warning 上循环耗尽预算。pass 只表示输入契约通过，不等于论文提取已科学复核。
+事实错误（来源缺失、编号重复、数字不在 quote、图引用悬空、超页数、备注复述）必须一次修完。
+规划项 warning 写入 uncertainty 并继续。禁止连续多轮追求零 warning；禁止修改校验器来放行。
 
-## 4. 抽取真实图表，不从图片造数
+需要 PDF 图片时：
 
 ```bash
 python "$SKILL/scripts/extract_asset.py" /app/work/deck-model.json \
@@ -116,76 +112,105 @@ python "$SKILL/scripts/extract_asset.py" /app/work/deck-model.json \
   --manifest /app/work/assets/manifest.json --dpi 240
 ```
 
-asset 绑定真实 PDF 页号与归一化 crop（或真实提供的 PNG/JPEG），保留页号、crop、源 PDF 哈希、
-PNG 哈希与尺寸；示意机画标 `kind:"schematic"` 并注明非实验数据。
-
-deck-model 里的 asset 写 `source_pdf + page + crop`（或 `source_image`）即可，**不需要先有 `path`**；
-check_deck 接受这种未提取的 asset 描述。`extract_asset.py` 再把它解析成真实 PNG 路径并回填
-`path/resolved_path/sha256`，之后 make_deck 使用带路径的 `deck-model-with-assets.json`。
-
-## 5. 在不改动母版的前提下生成 PPTX
+## 3A. 没有起始 PPT：在真实模板内新建
 
 ```bash
 python "$SKILL/scripts/make_deck.py" /app/work/deck-model-with-assets.json \
-  --out /app/output/presentation.pptx \
-  --report /app/work/build.json \
-  --layout-preview /app/work/layout-preview.svg
+  --out /app/output/presentation.pptx --report /app/work/build.json
 ```
 
-`template_path` 指向目标模板时，以模板为基底新增 slide，保留 master/layout/theme/notesMaster
-原字节；禁用文本框自动缩小，溢出即要求精简/拆页。讲稿备注写入 transition/emphasis/backup/
-limits + 时长 + 该页问答 + 每条证据的完整 quote。**模板已有起始 slide 时不允许 make_deck 静默
-删掉，走编辑路径。**
+无图片时可把输入路径改为 `deck-model.json`。生成器解析真实 layout 和占位符、显式保留继承几何，
+保留 master/layout/theme/notesMaster，不用极小字塞入溢出内容。图文宽度与表格行高可在明确档位内
+适配；容量不足时减项或移入 backup，不擅自拆页超过上限。
 
-## 6. 独立回读：版式一致性 + 实际导出
+## 3B. 有起始 PPT：保留原页和形状，做来源记录的修改
+
+起始稿的每个修改目标都用真实 1-based 页号和原始形状名绑定在对应 slide 上：
+
+```json
+{"id":"s02", "source_slide_number":2,
+ "title_shape_name":"Title 1", "body_shape_name":"Content Placeholder 2"}
+```
+
+原始图可在 asset 中写 `shape_name`；必要时 `caption_shape_name` 绑定既有来源图注。
+原始表格在 table 写 `shape_name`。形状名来自 `template-inventory.json`，不猜 Office 默认名。
+这些是**编辑映射**，不是大段改写模型，使用后就保留。
+
+拷贝原文件，不覆盖；为每页用 `retitle`/`set_text` 修改目标文字，`set_notes` 必须携带
+本页完整 slide 对象，才能同时写入时长、问答及所有证据。按需用 `replace_image`、
+`set_style`、`add_evidence_footer`。所有操作写 `edits.json: {"ops":[]}`，每项含 reason 和
+真实证据（`retitle`/`set_text` 的文本内数值必须在 evidence quote 中）。
+
+```json
+{"op":"set_notes", "slide_number":2,
+ "slide":{"id":"s02", "notes":{"transition":"...", "emphasis":"..."},
+          "time_seconds":45, "why_this_page":"...",
+          "qa":[{"question":"...", "answer":"..."}],
+          "evidence_id":"P2", "claim_evidence":{"quote":"...", "locator":"p. 2", "source":"paper.pdf", "strength":"weak"},
+          "claims":[]},
+ "reason":"retain the current timing, Q&A and sources while revising the speaker notes"}
+```
+
+```bash
+python "$SKILL/scripts/edit_deck.py" /app/work/original-before.pptx /app/work/edits.json \
+  --out /app/output/presentation.pptx --report /app/work/edit-report.json --asset-base /app/work
+```
+
+保留原始形状名和未点名的页面/元素；工具会报告 applied/refused 并检查非目标变化。
+若要重排、删除或新增页面，先核对任务是否允许；本工具不能声称完成未实现的结构操作。
+
+## 4. 独立回读和真实导出
 
 ```bash
 python "$SKILL/scripts/verify_deck.py" /app/work/deck-model-with-assets.json \
   /app/output/presentation.pptx --out /app/output/verification.json
-python "$SKILL/scripts/render_office.py" /app/output/presentation.pptx \
+timeout 65s python "$SKILL/scripts/render_office.py" /app/output/presentation.pptx \
   --model /app/work/deck-model-with-assets.json \
   --outdir /app/output/rendered --report /app/output/office-render.json
 ```
 
-`verify_deck.py` 重开真实 PPTX 读标题、主张、数值、表格、图片哈希与宽高比、notes（含时长与
-问答），并核对原 master/layout/theme/notesMaster 字节未被动。`render_office.py` 用真实后端
-导出 PDF 与逐页 PNG；缺后端返回 2，SVG 不冒充渲染。打开 PNG 逐页检查长标题、主要结果页、
-最密图注页与含中文/公式页；问题修复后完整重跑。技术检查通过不证明页面主张或证据选择科学上正确。
+未提取图片时，`--model` 参数与 verify 的第一个参数改为 `deck-model.json`。
+回读核对真实 PPTX 的标题、主张、数值、notes 中的来源、页级 Q&A、图字节／比例、表格值、
+页面几何和模板保护；外部起始稿按第 3B 节的页号/形状名映射，不能换成生成器专用命名。
 
-## 7. 导出证据与结构化结果
+真实 Office PDF/逐页 PNG 导出不可替代。SVG 只能示意布局，不能冒充 Office 渲染。
+缺后端、转换超时、PDF 页数不一、标题不可检索、字体未嵌入都要写 exception；不得声称成功。
+打开实际 PNG 检查最长标题、主要结果页、中文／公式／表格页。发现错误只修已定位项，
+仍受 275 秒停止线约束。
+
+## 5. 导出内容与确定性收尾
 
 ```bash
 python "$SKILL/scripts/export_evidence.py" /app/work/deck-model-with-assets.json --outdir /app/output
+python "$SKILL/scripts/finalize_result.py" \
+  --case /input/case.json --result /app/output/result.json --work /app/work --output /app/output \
+  --model /app/work/deck-model-with-assets.json --pptx /app/output/presentation.pptx
 python "$SKILL/scripts/check_result.py" --case /input/case.json --result /app/output/result.json
 ```
 
-最终交付真实源 `.pptx`、`rendered/` 下实际 PDF/逐页 PNG、`presentation_model.json`（含 goal/
-audience_profile/narrative/time_limit/qa_prep）、`evidence-map.{json,md}`、`speaker-notes.md`、
-`verification.json`、`office-render.json` 与 `result.json`。
-`result.json` 含 `case_id`、真实状态、全套原 `output_contract` 字段加 sources/uncertainty/
-change_records；`completed` 要有相应产物与验证支持，材料缺失/流程故障/导出未完成分列 partial
-或失败，不冒名完成。
+`export_evidence.py` 保存 `presentation_model.json`、`evidence-map.{json,md}` 和
+`speaker-notes.md`（含各页时长、该页问答与非复述提示）。`finalize_result.py` 自动读取 output 中
+真实存在的 verification 和 office-render，映射为：
 
-## 修改给定 PPTX
+- `editable_source`：实际 PPTX 路径、可编辑性与 SHA-256；没有就 null。
+- `export_artifact`：实际 PPTX、PDF、render report、逐页 PNG；不存在的不声称已导出。
+- `content_map`：presentation model、证据映射、页数与 `qa_prep` 是否保存。
+- `compliance_checks`：model check、独立 PPTX 回读、真实 Office 导出及后端状态。
+- `exceptions`：实际缺失、失败、时间上限、材料覆盖和未执行检查的列表。
 
-先备份并 inspect，记录 before hash、布局与形状清单；编辑写 `ops[]`，原稿从不覆盖。编辑操作
-（retitle/set_text/set_notes/replace_image/set_style/add_evidence_footer）语义同原生基础层；
-超出最小编辑能力的结构变化诚实标出。
-
-```bash
-python "$SKILL/scripts/edit_deck.py" /app/work/original-before.pptx /app/work/edits.json \
-  --out /app/output/presentation-edited.pptx --report /app/output/edit-report.json
-```
+`completed` 只在 PPTX 回读通过且真实 PDF/PNG 均存在时使用，否则为 `partial`。
+不删除未解决项来制造 completed。任何时刻超时前再跑一次 `finalize_result.py` 即可保留最新
+真实进度；不要手工拼一个与磁盘产物不一致的 result。
 
 ## 最小调用示例与边界
 
-`examples/synthetic-talk/` 是显式合成的听众/时长组织 fixture（source + deck model + 说明），
-不是官方案例、白板或平台得分；其中数值只与自身 source 文件内部绑定。
+`examples/synthetic-talk/` 是显式合成的听众/时长 fixture，不是三个官方案例、白板或对照：
 
 ```bash
-python "$SKILL/scripts/check_deck.py" "$SKILL/examples/synthetic-talk/deck-model.json" --out /app/work/ex-check.json
-python "$SKILL/scripts/make_deck.py" "$SKILL/examples/synthetic-talk/deck-model.json" --out /app/work/ex.pptx --report /app/work/ex-build.json
-python "$SKILL/scripts/smoke_test.py" --work /app/work/smoke-native
+python "$SKILL/scripts/check_deck.py" "$SKILL/examples/synthetic-talk/deck-model.json" --out /app/work/example-check.json
+python "$SKILL/scripts/make_deck.py" "$SKILL/examples/synthetic-talk/deck-model.json" --out /app/work/example.pptx --report /app/work/example-build.json
+python "$SKILL/scripts/smoke_test.py" --work /app/work/smoke
 ```
 
-适用范围、依赖与限制见 [references/limitations.md](references/limitations.md)。
+覆盖范围、依赖与失败边界见 [references/limitations.md](references/limitations.md)。
+本 Skill 不做科研结论推导、论文润稿或从零科研绘图；材料不足时交付可核验的 partial。

@@ -81,7 +81,7 @@ def main():
         operations = {"ops": [
             {"op": "retitle", "slide_number": 2, "text": "Synthetic interface presentation", "reason": "title-only interface correction", "evidence": model["paper_citation_evidence"]},
             {"op": "set_style", "slide_number": 2, "shape_name": "sb-title-s02", "styles": {"font_color": "1F4E79", "font_size_pt": 30}, "reason": "explicit style-only preservation probe"},
-            {"op": "set_notes", "slide_number": 2, "notes": {"transition": "Move from the limited fixture question to the recorded sequence without changing its scope.", "emphasis": "The assay scope governs both the numerical page and the closing interpretation."}, "reason": "independent speaker cue rather than page-text repetition", "sources": [{"id": "P2", "evidence": model["slides"][1]["claim_evidence"]}]}
+            {"op": "set_notes", "slide_number": 2, "slide": {**model["slides"][1], "notes": {"transition": "Move from the limited fixture question to the recorded sequence without changing its scope.", "emphasis": "The assay scope governs both the numerical page and the closing interpretation."}}, "reason": "preserve per-page timing and Q&A while changing independent speaker cues"}
         ]}
         ops_path = work / "edits.json"; write_json(ops_path, operations)
         edited = work / "edited.pptx"
@@ -89,9 +89,42 @@ def main():
         edit_report = load_json(work / "edit-report.json")
         assert edit_report["applied"] == 3 and edit_report["preserved"]["ok"]
         assert hashlib.sha256(original.read_bytes()).hexdigest() == source_digest
-        edited_model = copy.deepcopy(model); edited_model["slides"][1]["title"] = operations["ops"][0]["text"]; edited_model["slides"][1]["notes"] = operations["ops"][2]["notes"]
+        edited_model = copy.deepcopy(model); edited_model["slides"][1]["title"] = operations["ops"][0]["text"]; edited_model["slides"][1]["notes"] = operations["ops"][2]["slide"]["notes"]
         edited_model_path = work / "edited-model.json"; write_json(edited_model_path, edited_model)
         h.run("edited_readback", [SCRIPTS / "verify_deck.py", edited_model_path, edited, "--out", work / "edited-verify.json"])
+        # Simulate a supplied starting deck: it has original page/shape names rather
+        # than our generated sb-* identities. Editing must preserve those names.
+        external_deck = work / "external-start.pptx"
+        external_prs = Presentation(str(original))
+        external_model = copy.deepcopy(model)
+        for number, (source_slide, wanted) in enumerate(zip(external_prs.slides, external_model["slides"]), 1):
+            for shape in source_slide.shapes:
+                if shape.name.startswith("sb-title-"):
+                    shape.name = f"Organizer Title {number}"
+                elif shape.name.startswith("sb-body-"):
+                    shape.name = f"Organizer Body {number}"
+                elif shape.name.startswith("sb-table-"):
+                    shape.name = "Organizer Results Table"
+            wanted["source_slide_number"] = number
+            wanted["title_shape_name"] = f"Organizer Title {number}"
+            wanted["body_shape_name"] = f"Organizer Body {number}"
+            if wanted.get("table"):
+                wanted["table"]["shape_name"] = "Organizer Results Table"
+        external_prs.save(str(external_deck))
+        external_model_path = work / "external-model.json"; write_json(external_model_path, external_model)
+        h.run("external_starting_deck_readback", [SCRIPTS / "verify_deck.py", external_model_path, external_deck, "--out", work / "external-verify.json"])
+        external_ops = work / "external-edits.json"
+        write_json(external_ops, {"ops": [
+            {"op": "retitle", "slide_number": 2, "text": external_model["slides"][1]["title"],
+             "reason": "external slide identity preservation probe", "evidence": model["paper_citation_evidence"]},
+            {"op": "set_notes", "slide_number": 2, "slide": external_model["slides"][1],
+             "reason": "preserve audience timing, page question and evidence in one structured update"}
+        ]})
+        edited_external = work / "external-edited.pptx"
+        h.run("external_starting_deck_edit", [SCRIPTS / "edit_deck.py", external_deck, external_ops,
+                                               "--out", edited_external, "--report", work / "external-edit-report.json"])
+        assert Presentation(str(edited_external)).slides[1].shapes.title.name == "Organizer Title 2"
+        h.run("external_edited_deck_readback", [SCRIPTS / "verify_deck.py", external_model_path, edited_external, "--out", work / "external-edited-verify.json"])
         no_ops = work / "empty.json"; write_json(no_ops, {"ops": []})
         h.run("empty_op_rejected", [SCRIPTS / "edit_deck.py", original, no_ops, "--out", work / "empty_should_not_exist.pptx", "--report", work / "empty-report.json"], 3)
         assert not (work / "empty_should_not_exist.pptx").exists()
@@ -173,6 +206,41 @@ def main():
             assert process.returncode == 2
             assert not list((work / "office").glob("*.pdf"))
             office = "unavailable_not_tested"
+        # The actual five-field native contract is exercised separately from
+        # semantic PPTX checks; this catches silent result.json regressions.
+        fixture_case = work / "case.json"
+        write_json(fixture_case, {"case_id": "SYNTHETIC-CONTRACT", "output_contract": [
+            "editable_source", "export_artifact", "content_map", "compliance_checks", "exceptions"]})
+        contract_output = work / "contract-output"; contract_output.mkdir(exist_ok=True)
+        h.run("contract_immediate_scaffold", [SCRIPTS / "init_result.py", "--case", fixture_case,
+                                               "--work", work, "--output", contract_output])
+        shutil.copyfile(original, contract_output / "presentation.pptx")
+        h.run("contract_content_maps", [SCRIPTS / "export_evidence.py", model_path, "--outdir", contract_output])
+        h.run("contract_pptx_verification", [SCRIPTS / "verify_deck.py", model_path,
+                                               contract_output / "presentation.pptx", "--out", contract_output / "verification.json"])
+        if work.joinpath("office-render.json").is_file():
+            shutil.copyfile(work / "office-render.json", contract_output / "office-render.json")
+        h.run("deterministic_contract_finalization", [SCRIPTS / "finalize_result.py", "--case", fixture_case,
+                                                       "--result", contract_output / "result.json", "--work", work,
+                                                       "--output", contract_output, "--model", model_path,
+                                                       "--pptx", contract_output / "presentation.pptx",
+                                                       "--render-report", work / "office-render.json",
+                                                       "--model-check", work / "preflight.json"])
+        final_result = load_json(contract_output / "result.json")
+        assert all(key in final_result for key in ("case_id", "status", "editable_source", "export_artifact", "content_map", "compliance_checks", "exceptions"))
+        assert final_result["case_id"] == "SYNTHETIC-CONTRACT" and final_result["editable_source"]["editable"]
+        assert final_result["content_map"]["presentation_model"] and "Q:" in (contract_output / "speaker-notes.md").read_text(encoding="utf-8")
+        assert "Time:" in (contract_output / "speaker-notes.md").read_text(encoding="utf-8")
+        h.run("final_contract_machine_check", [SCRIPTS / "check_result.py", "--case", fixture_case, "--result", contract_output / "result.json"])
+        # An interrupted run still has the exact contract without fabricating files.
+        partial_output = work / "partial-output"
+        h.run("interrupted_run_scaffold", [SCRIPTS / "init_result.py", "--case", fixture_case, "--work", work, "--output", partial_output])
+        h.run("interrupted_run_finalization", [SCRIPTS / "finalize_result.py", "--case", fixture_case,
+                                                "--result", partial_output / "result.json", "--work", work,
+                                                "--output", partial_output, "--extra-exception", "internal 300-second stop reached before generation"])
+        interrupted = load_json(partial_output / "result.json")
+        assert interrupted["status"] == "partial" and interrupted["editable_source"] is None
+        h.run("interrupted_contract_machine_check", [SCRIPTS / "check_result.py", "--case", fixture_case, "--result", partial_output / "result.json"])
         result = {"status": "core_checks_pass", "office_render": office, "steps": h.steps, "local_boundary": "synthetic interface fixture only; not a platform case, benchmark result or cross-agent comparison"}
         save_json(work / "smoke-summary.json", result)
         print(json.dumps({"status": result["status"], "office_render": office, "executed_steps": len(h.steps), "work": str(work)}, ensure_ascii=False))

@@ -1,60 +1,53 @@
-# 按听众与时长组织学术汇报：目标—听众—叙事—页级主张—问答 + 证据映射与可编辑导出
+# 按听众与时长组织学术汇报：重构候选版
 
-## 好任务
+## 明确问题
 
-同一份研究，组会要讲清方法与进度，答辩要讲清创新点与边界，评审要讲清结论与证据强度；听众、
-时长、页数、模板、图表和问答压力共同约束「哪些内容上页、按什么顺序讲、每页留一句什么话」。
-现有 Agent 的典型失败是把摘要和 Results 逐段搬成页面：页数与讲时脱节、图表与页内结论不对应、
-公式与引用错位、备注缺失或与页面重复、导出不合规、被追问无准备。
+同一份研究在组会、答辩、评审中面对不同听众、时长和页数限制。本 Skill 把已有研究材料组织成
+可讲述的页面，保留逐页主张、原文证据、证据强度、讲述时长、非复述讲稿和问答，再交付真正的
+可编辑 PPTX 与真实 Office 导出。它不负责重新推导研究结论、统计重算或从零绘制科研图。
 
-本作品选择「把已有研究材料按指定听众与时长组织成可讲页面，并保留每页主张到来源的映射」作为
-明确问题。它交付：可检查的报告目标、听众建模、叙事顺序、每页一句主张 + 支撑证据 + 证据强度 +
-讲稿备注 + 问答准备，并据此生成套用真实母版/版式的可编辑 PPTX + 真实 PDF/PNG 导出。不负责论文
-精读、学术写作成稿或科研绘图素材生产。
+## 本版先处理的已确认故障
 
-## 好作品
+用户提供的官方排查说明显示：旧版 attempt 153563／153116 的 5.0 分由原始分 0 加 GitHub 5 分组成；
+native 阶段出现 `native_exit_code=124`、`native_skill_loaded=false`，未产出包含
+`case_id/status/editable_source/export_artifact/content_map/compliance_checks/exceptions` 的结果。
 
-使用者在 `/input` 提供任务说明与科研材料（论文 PDF、数据表、起始 deck、目标模板）。Skill 流程：
+本版因此优先改变执行链，而不是继续润色页面：
 
-1. **读入与约束**：锁定听众、时长、页数、起始 deck、目标模板；识别材料角色，不从文件名猜。
-2. **汇报规划**（LLM 决策，写入 deck-model.json）：`goal`（可检查目标）、`audience_profile`
-   （先验知识/关注点/质疑）、`narrative`（arc+emphasis+cuts）、`time_limit_seconds`、
-   `qa_prep`（mechanism/data/control/limitation 四类）。
-3. **逐页主张**：每页一个 claim + 支撑点（唯一 eid）+ 图引用 + `claim_evidence.strength`
-   （strong/moderate/weak/undeclared 四档，结论措辞与强度匹配）+ `notes`（transition/emphasis/
-   backup/limits）+ `time_seconds` + `why_this_page` + 该页 `qa`。
-4. **校验**（脚本确定性）：`check_deck.py` 把**正确性**作为硬门槛——悬空图引用、数值非逐字、
-   证据/来源缺失、页数超限、核心角色缺失、备注重复页面等一律拒绝；把**规划质量**（goal/narrative/
-   qa_prep/time_seconds/why_this_page/strength/audience_profile）记为 warning，缺项不阻塞流程，
-   避免 LLM 在规划项上循环耗尽预算。asset 写 `source_pdf+page+crop`（或 source_image）即可通过
-   画前校验，`extract_asset.py` 再解析真实 PNG 路径。同一 model 同一模板字节一致重建。
-5. **生成与导出**：`make_deck.py` 以模板为基底新增 slide，保留 master/layout/theme/notesMaster
-   原字节，写入讲稿备注（含时长、证据强度、该页问答与完整 quote）；`render_office.py` 用真实
-   后端导出 PDF 与逐页 PNG，缺后端如实报告。
-6. **读回与结果**：`verify_deck.py` 重开真实 PPTX 核对标题/主张/数值/表格/图片哈希与宽高比/
-   notes 及模板原字节；`result.json` 保留 case_id 与全部 `output_contract` 字段，加
-   sources/uncertainty/change_records。
+1. `SKILL.md` 首次工具调用即执行 `init_result.py`，先镜像实际 case 的 output_contract；缺省契约
+   也是官方排査列出的五个字段。
+2. `finalize_result.py` 从磁盘产物确定性生成契约映射；缺产物如实为 null 或 exception，不让模型在
+   最后阶段临时拼接 JSON，也不虚构成功。
+3. 自我保护截止线为 300 秒：材料解析外层 55 秒超时，Office 阶段另留 65 秒上限；到期不再迭代，
+   必须保存已有真实产物并完成结果检查。
+4. 真实起始 PPTX 使用 `source_slide_number` 和原形状名建立页级对应，不把外部形状强制改成生成器
+   的 `sb-*` 命名。`edit_deck.py` 的完整页级 notes 更新同时保留时长、问答和证据。
+5. 页级问答统一使用 `qa`，readback 实际检查问题与答案；`speaker-notes.md` 同步导出时长、本页
+   存在理由、问答与非复述提示。
 
-核心资源：`SKILL.md`、`references/narrative-rules.md`（目标/听众/叙事/页级重点/时长/问答规则）、
-`references/limitations.md`、13 个脚本、一个合成示例。依赖 `python-pptx==1.0.2`（含 Pillow）。
+## 交付与责任边界
 
-## 好效果
+- 按指定听众、时长、页数及真实模板生成可编辑演示；给定起始稿时不覆盖原文件、不静默删除原页。
+- `check_deck.py` 检查来源、数字、图与表对应、页数和讲稿复述；模型检查 warning 不被用来反复延迟交付。
+- `make_deck.py` 创建源 PPTX；`edit_deck.py` 在原始形状上进行来源记录的修改；`verify_deck.py`
+  独立读回原生对象、文本、表格、图字节、备注和几何。
+- `render_office.py` 调用真实 Office，而非把 SVG 或自制示意图冒充 PDF/PNG。
+- `export_evidence.py` 输出页面内容模型、证据映射、逐页讲稿；`finalize_result.py` 输出完整 JSON。
 
-本地合成回归：核心 24 步全部通过；deck-model 在校验下 0 错误 0 警告；原生生成与重复构建字节
-一致；模板 master/layout/theme/notesMaster 字节保留；就地编辑、图片等比、篡改检测、证据导出、
-Office 后端缺失如实报告均验证。负向校验确认：缺规划项只产生 warning 不阻塞、缺证据/来源/主张
-仍是 error、asset 带 source_pdf 可通过而完全缺源被拒。合成示例明确标注**非官方案例答案、非白板、
-非对照**。
+适用于逐页学术汇报组织；动画、视频/OLE、未授权结构重排、公式重排修复及材料未提供的科学信息不在
+本工具的可靠覆盖范围内，必须标为 exception 或 partial。
 
-本版修复六处已在本地产物上复现的缺陷：(1) 占位符几何继承自 layout 时，只写单边尺寸会生成仅含
-`ext` 的 `<a:xfrm>` 并把宽度写成 0，PowerPoint 中正文退化为每行一字——本包示例 5 页中曾出现 3 页；
-现在生成前把解析到的四元组显式写回本页形状。(2) 正文容量判据把绝对纵坐标当作可用长度，导致放得下
-的页面被判溢出而中断。(3) 图文比例写死 64%，改为按正文所需宽度在 0.64→0.40（双图 0.60→0.36）
-取第一个放得下的档位并记录 `image_share`。(4) 图注钉在图片列底部而与图分离，改为图与图注整体居中。
-(5) `notes` 写成字符串时校验抛 `AttributeError`，现按讲稿正文接受并给 `notes_unstructured` warning。
-(6) supporting claim 中的 `[F1]`/`[T2]` 引用记号被误判为裸数值，与「图必须被正文引用」规则冲突。
-回读新增 `collapsed_shape_extent`、`incomplete_shape_xfrm`、`unresolved_shape_geometry` 三项几何硬检查；
-smoke 增加把正文框宽度改成 0 的回归用例，确认会被拒绝。同一份修复前产物被查出 6 处失败，修复后 0 失败。
+## 本地验证范围
 
-本作品在同输入、同听众与时长设定下相对基础 Agent 的质量/效率增益，应由平台三案例、三重复的
-实际对照得出；不以文字自述替代。公开作品与入口见同目录 `GITHUB_URL.txt`。
+2026-12-10 的重构候选回归中：14 个 Python 脚本 AST 语法检查通过；35 个 smoke 执行步骤通过。
+
+具体包含：相同模型字节一致重建；真实模板母版/版式/主题保留；占位符继承几何修复后的正文读回；
+外部起始稿原形状名映射、编辑后的 title／table／notes 回读；页级时间、问答和来源保存；原生表格／图片；
+错误数字与篡改、零宽正文等负例拒绝；无 Office 后端时如实报告；五字段完整产物与中断场景的 JSON
+机器检查均通过。
+
+本机已确认安装 Microsoft PowerPoint 16（`PowerPoint.Application.16`），但自动化会话实际调用返回
+`0x80080005 (CO_E_SERVER_EXEC_FAILURE)`，未能启动 PowerPoint COM 服务，故尚未完成本机 PDF/PNG
+导出验收。报告中不再将“找不到 LibreOffice”误写成“电脑没有 Office”；真实导出仍须在可用后端上验证。
+合成 fixture 不是三个官方案例，也不证明新版一定获得某个分数。发布版本和公开可访问性验证由交付阶段
+记录；正式评测是否提交及实际分数应另见平台结果，不能由本地脚本推断。
