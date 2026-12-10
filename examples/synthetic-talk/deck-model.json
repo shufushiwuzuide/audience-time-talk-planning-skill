@@ -1,0 +1,250 @@
+{
+  "schema": "source-bound-academic-presentation/1.0",
+  "title": "Synthetic coating comparison (group-meeting fixture)",
+  "audience": "Group meeting; members know the adhesion assay, not the coating chemistry",
+  "goal": "Let the group understand the recorded method and the descriptive ordering, and agree on the open risk (no significance test).",
+  "time_limit_seconds": 300,
+  "audience_profile": {
+    "prior_knowledge": "Knows the adhesion assay and the general question; does not know coating chemistry details.",
+    "concerns": [
+      "Whether the ordering is reproducible",
+      "Whether a control is included"
+    ],
+    "objections": [
+      "The difference may be noise without a significance test"
+    ]
+  },
+  "narrative": {
+    "arc": "State the bounded question -> record the single protocol -> show the measured ordering -> close with the open statistical risk.",
+    "emphasis": "The ordering is descriptive, not an effect claim; the missing significance test is the key risk.",
+    "cuts": [
+      "Assay tutorial page (audience already knows it)",
+      "Chemistry background of each coating (kept in backup notes)"
+    ]
+  },
+  "paper_citation": "source.md · synthetic talk fixture v1.0 · nonempirical.",
+  "paper_citation_evidence": {
+    "quote": "SYNTHETIC TALK FIXTURE — NOT A REAL STUDY",
+    "locator": "title line",
+    "source": "source.md"
+  },
+  "template_path": null,
+  "constraints": {
+    "max_slides": 5
+  },
+  "qa_prep": [
+    {
+      "question": "Why do you believe the ordering is not a measurement artifact?",
+      "category": "mechanism",
+      "answer_points": [
+        "Matched coupons and one assay; no between-run comparison is claimed."
+      ],
+      "page_refs": [
+        "s03"
+      ]
+    },
+    {
+      "question": "Is the difference between B and C statistically significant?",
+      "category": "data",
+      "answer_points": [
+        "No significance test is supplied; the ordering is descriptive only."
+      ],
+      "page_refs": [
+        "s04",
+        "s05"
+      ]
+    },
+    {
+      "question": "Is the control appropriate for this assay?",
+      "category": "control",
+      "answer_points": [
+        "The source lists a Control coating measured in the same run."
+      ],
+      "page_refs": [
+        "s03",
+        "s04"
+      ]
+    },
+    {
+      "question": "Can you claim durability or clinical benefit?",
+      "category": "limitation",
+      "answer_points": [
+        "No; the source states durability and application are out of scope."
+      ],
+      "page_refs": [
+        "s05"
+      ]
+    }
+  ],
+  "slides": [
+    {
+      "id": "s01",
+      "role": "title",
+      "template_layout": "Title Slide",
+      "title": "Synthetic coating comparison",
+      "claim": "A source-bound group-meeting walkthrough.",
+      "time_seconds": 30,
+      "why_this_page": "Anchor the 5-minute goal and the one takeaway before the content.",
+      "claims": [],
+      "notes": {
+        "transition": "State the goal in one sentence, then the bounded question.",
+        "backup": "Do not open the chemistry background here; the group knows the assay."
+      }
+    },
+    {
+      "id": "s02",
+      "role": "problem",
+      "template_layout": "Title and Content",
+      "title": "Research scope",
+      "claim": "The comparison is single-protocol and in vitro.",
+      "evidence_id": "P2",
+      "claim_evidence": {
+        "quote": "The question is descriptive and in vitro; it does not address durability in service or clinical performance.",
+        "locator": "§Research question",
+        "source": "source.md",
+        "strength": "weak"
+      },
+      "time_seconds": 40,
+      "why_this_page": "Bound what the talk can answer, so the conclusion is not over-read.",
+      "claims": [],
+      "notes": {
+        "transition": "One sentence on the question, then one on its boundary.",
+        "backup": "If asked about applications, point to the boundary rather than speculate."
+      },
+      "qa": [
+        {
+          "question": "Why not test durability?",
+          "answer": "The fixture is descriptive and in vitro by design."
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "role": "method",
+      "template_layout": "Title and Content",
+      "title": "Recorded protocol",
+      "claim": "Matched coupons are incubated and measured with one assay.",
+      "evidence_id": "P3",
+      "claim_evidence": {
+        "quote": "Each coating is applied to matched coupons, incubated under one stated condition, and measured with the same adhesion assay.",
+        "locator": "§Method record",
+        "source": "source.md",
+        "strength": "weak"
+      },
+      "time_seconds": 60,
+      "why_this_page": "The control and single-run design decide whether the ordering can be believed.",
+      "claims": [],
+      "notes": {
+        "transition": "Name the control and the matched design; skip assay mechanics.",
+        "backup": "The chemistry of each coating is in the paper, not needed to read the result."
+      }
+    },
+    {
+      "id": "s04",
+      "role": "results",
+      "layout": "table",
+      "template_layout": "Title and Content",
+      "title": "Measured comparison",
+      "claim": "Coating C has the largest measured adhesion score.",
+      "evidence_id": "P4",
+      "claim_evidence": {
+        "quote": "Coating C has the largest measured adhesion score among the three listed coatings.",
+        "locator": "§Results",
+        "source": "source.md",
+        "strength": "moderate"
+      },
+      "time_seconds": 90,
+      "why_this_page": "The single numeric takeaway, read directly from the source table.",
+      "claims": [
+        {
+          "eid": "E4",
+          "kind": "quantitative",
+          "label": "Coating C adhesion",
+          "value": 2.1,
+          "display": "2.1",
+          "unit": "a.u.",
+          "evidence": {
+            "quote": "Coating C | 2.1",
+            "locator": "§Results table, Coating C row",
+            "source": "source.md"
+          }
+        }
+      ],
+      "table": {
+        "columns": [
+          "Coating",
+          "Measured adhesion (a.u.)"
+        ],
+        "rows": [
+          {
+            "eid": "T1",
+            "cells": [
+              "Control",
+              "1.0"
+            ],
+            "evidence": {
+              "quote": "Control | 1.0",
+              "locator": "§Results table, Control row",
+              "source": "source.md"
+            }
+          },
+          {
+            "eid": "T2",
+            "cells": [
+              "Coating B",
+              "1.5"
+            ],
+            "evidence": {
+              "quote": "Coating B | 1.5",
+              "locator": "§Results table, Coating B row",
+              "source": "source.md"
+            }
+          },
+          {
+            "eid": "T3",
+            "cells": [
+              "Coating C",
+              "2.1"
+            ],
+            "evidence": {
+              "quote": "Coating C | 2.1",
+              "locator": "§Results table, Coating C row",
+              "source": "source.md"
+            }
+          }
+        ]
+      },
+      "notes": {
+        "transition": "Read the coatings first, then the recorded central tendency.",
+        "backup": "When asked about variation or significance, use the limitation rather than implying error bars not supplied."
+      },
+      "qa": [
+        {
+          "question": "Is 2.1 vs 1.5 significant?",
+          "answer": "No significance test is supplied; the ordering is descriptive only."
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "role": "conclusion",
+      "template_layout": "Title and Content",
+      "title": "Bounded conclusion",
+      "claim": "The source supports a descriptive ordering within one protocol.",
+      "evidence_id": "P5",
+      "claim_evidence": {
+        "quote": "The source supports a descriptive ordering within this single-protocol fixture.",
+        "locator": "§Conclusion and limits",
+        "source": "source.md",
+        "strength": "weak"
+      },
+      "time_seconds": 80,
+      "why_this_page": "Close by restating the ordering and naming the one open risk the group must weigh.",
+      "claims": [],
+      "notes": {
+        "transition": "Close with the recorded ordering and its scope boundary.",
+        "limits": "No significance test, durability result, or application conclusion is supplied."
+      }
+    }
+  ]
+}
