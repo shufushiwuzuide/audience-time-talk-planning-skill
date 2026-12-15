@@ -88,9 +88,23 @@ def main():
     result.setdefault("change_records", [])
     result.setdefault("null_reasons", {})
 
+    def _exception_category(stage, detail):
+        """把工作流异常归入题面三类：material_missing / cannot_judge / run_failed。"""
+        d = str(detail or "").lower()
+        if any(k in d for k in ("material", "材料", "覆盖", "未读", "unread",
+                                "missing", "加密", "缺图", "无文本", "缺列")):
+            return "material_missing"
+        if stage in ("generation", "office_export", "pptx_readback"):
+            return "run_failed"
+        if any(k in d for k in ("timeout", "超时", "失败", "failed")):
+            return "run_failed"
+        return "cannot_judge"
+
     exceptions = []
     for text in args.extra_exception:
-        exceptions.append({"stage": "workflow", "detail": text})
+        exceptions.append({"stage": "workflow",
+                           "category": _exception_category("workflow", text),
+                           "detail": text})
 
     inventory = read_json(args.material_inventory, {})
     inventory_items = inventory.get("materials") or inventory.get("files") or inventory.get("items") or []
@@ -153,15 +167,23 @@ def main():
 
     for key in ("errors", "warnings"):
         for item in verification.get(key) or []:
-            exceptions.append({"stage": "pptx_readback", "detail": item})
+            exceptions.append({"stage": "pptx_readback",
+                               "category": _exception_category("pptx_readback", str(item)),
+                               "detail": item})
         for item in render.get(key) or []:
-            exceptions.append({"stage": "office_export", "detail": item})
+            exceptions.append({"stage": "office_export",
+                               "category": _exception_category("office_export", str(item)),
+                               "detail": item})
     for item in model_check.get("errors") or []:
-        exceptions.append({"stage": "model_check", "detail": item})
+        exceptions.append({"stage": "model_check",
+                           "category": _exception_category("model_check", str(item)),
+                           "detail": item})
     if not deck:
-        exceptions.append({"stage": "generation", "detail": "no nonempty editable PPTX is present"})
+        exceptions.append({"stage": "generation", "category": "run_failed",
+                           "detail": "no nonempty editable PPTX is present"})
     if not preview_paths:
-        exceptions.append({"stage": "office_export", "detail": "no real rendered page PNGs are available; SVG layout sketches are not substituted"})
+        exceptions.append({"stage": "office_export", "category": "run_failed",
+                           "detail": "no real rendered page PNGs are available; SVG layout sketches are not substituted"})
 
     built = {"editable_source": deck_obj, "export_artifact": export_obj,
              "content_map": content_obj, "compliance_checks": compliance_obj,
