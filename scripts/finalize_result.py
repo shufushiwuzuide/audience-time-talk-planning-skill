@@ -91,8 +91,9 @@ def main():
     def _exception_category(stage, detail):
         """把工作流异常归入题面三类：material_missing / cannot_judge / run_failed。"""
         d = str(detail or "").lower()
-        if any(k in d for k in ("material", "材料", "覆盖", "未读", "unread",
-                                "missing", "加密", "缺图", "无文本", "缺列")):
+        if stage == "model_check":
+            return "cannot_judge"  # 事实/来源/规划问题，需 Agent 对照材料判断
+        if any(k in d for k in ("材料", "覆盖", "未读", "unread", "加密", "缺图", "无文本")):
             return "material_missing"
         if stage in ("generation", "office_export", "pptx_readback"):
             return "run_failed"
@@ -177,6 +178,10 @@ def main():
     for item in model_check.get("errors") or []:
         exceptions.append({"stage": "model_check",
                            "category": _exception_category("model_check", str(item)),
+                           "detail": item})
+    for item in model_check.get("warnings") or []:
+        exceptions.append({"stage": "model_check",
+                           "category": "cannot_judge",
                            "detail": item})
     if not deck:
         exceptions.append({"stage": "generation", "category": "run_failed",
