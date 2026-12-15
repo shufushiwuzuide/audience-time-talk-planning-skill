@@ -51,3 +51,26 @@ native 阶段出现 `native_exit_code=124`、`native_skill_loaded=false`，未�
 导出验收。报告中不再将“找不到 LibreOffice”误写成“电脑没有 Office”；真实导出仍须在可用后端上验证。
 合成 fixture 不是三个官方案例，也不证明新版一定获得某个分数。发布版本和公开可访问性验证由交付阶段
 记录；正式评测是否提交及实际分数应另见平台结果，不能由本地脚本推断。
+
+## 创新边界（相对已有方案）
+
+- **基础 LLM Agent（无 Skill）**：把摘要和 Results 逐段搬成页面，页数与讲述时长脱节、图表与
+  页内结论不对应、讲稿缺失或与页面重复，被追问无准备。本 Skill 每页绑定 `claim_evidence`
+  （quote/locator/source/strength）、`time_seconds`、非复述 `notes` 与页级 `qa`，全局 `qa_prep`
+  覆盖机制/数据/对照/局限四类追问，结论强度与证据匹配。
+- **通用 PPT 生成工具（python-pptx 裸用 / 模板填充脚本）**：能填充占位符，但无「听众/时长/叙事」
+  规划，也不校验数字是否逐字在原文、图引用是否悬空、讲稿是否复述。本 Skill 用 `check_deck.py`
+  画前拦截来源缺失/编号重复/数字不在 quote/超页数/备注复述，`verify_deck.py` 独立回读真实 PPTX
+  的标题、数值、notes 来源、页级 Q&A、图字节与几何。
+- **现成模板 / 在线演示工具（Canva/美化模板）**：样式好看但多为私有工程，页级证据映射与取舍
+  过程不可复核、批量一致性靠人工。本 Skill 输出真实母版/版式驱动的可编辑 PPTX + 真实 Office
+  PDF/逐页 PNG + `evidence-map.{json,md}` 证据映射 + `speaker-notes.md`，从源材料到成稿的取舍
+  可由他人复核。
+- **相邻课题**：本课题只负责从已有内容材料到可讲页面的组织与交付；论文精读、学术写作成稿、
+  科研绘图素材生产、统计与结论推导由相邻课题承担，本 Skill 不做这些。
+
+## 三类不确定性
+
+`result.json` 的 `uncertainty` 与 `exceptions` 每条带 `category`，按题面三类分别说明：
+`material_missing`（材料缺失/不可读/覆盖不足）、`cannot_judge`（来源缺失/数字不在 quote/取舍
+无法判定）、`run_failed`（无 PPTX/导出失败/回读失败/超时）。详见 `SKILL.md`。
