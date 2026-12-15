@@ -102,7 +102,8 @@ python "$SKILL/scripts/check_deck.py" /app/work/deck-model.json --out /app/work/
 ```
 
 事实错误（来源缺失、编号重复、数字不在 quote、图引用悬空、超页数、备注复述）必须一次修完。
-规划项 warning 写入 uncertainty 并继续。禁止连续多轮追求零 warning；禁止修改校验器来放行。
+规划项 warning 由 `finalize_result.py` 归入 exceptions（`category: cannot_judge`）并继续。
+禁止连续多轮追求零 warning；禁止修改校验器来放行。
 
 需要 PDF 图片时：
 
