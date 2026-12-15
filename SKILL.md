@@ -196,7 +196,18 @@ python "$SKILL/scripts/check_result.py" --case /input/case.json --result /app/ou
 - `export_artifact`：实际 PPTX、PDF、render report、逐页 PNG；不存在的不声称已导出。
 - `content_map`：presentation model、证据映射、页数与 `qa_prep` 是否保存。
 - `compliance_checks`：model check、独立 PPTX 回读、真实 Office 导出及后端状态。
-- `exceptions`：实际缺失、失败、时间上限、材料覆盖和未执行检查的列表。
+- `exceptions`：实际缺失、失败、时间上限、材料覆盖和未执行检查的列表，每条带 `category`。
+
+## 三类不确定性（材料缺失 / 无法判断 / 运行失败分别说明）
+
+`uncertainty` 与 `exceptions` 的每一条都按题面三类**分别**说明，不统称「不确定」；
+`finalize_result.py` 已按 `stage`+`detail` 自动归类：
+
+| category | 适用 |
+|-|-|
+| `material_missing` | 输入 case/材料缺失或不可读、加密、无文本、缺图、材料覆盖不足、无 case_id（`init_result.py` 自动填） |
+| `cannot_judge` | model_check 的来源缺失、数字不在 quote、图引用悬空、规划 warning 等事实/取舍无法完全判定 |
+| `run_failed` | 无 PPTX、Office/PDF/PNG 导出失败、回读失败、超时 |
 
 `completed` 只在 PPTX 回读通过且真实 PDF/PNG 均存在时使用，否则为 `partial`。
 不删除未解决项来制造 completed。任何时刻超时前再跑一次 `finalize_result.py` 即可保留最新
